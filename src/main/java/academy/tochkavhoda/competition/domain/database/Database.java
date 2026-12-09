@@ -1,10 +1,16 @@
 package academy.tochkavhoda.competition.domain.database;
 
+import academy.tochkavhoda.competition.domain.models.Application;
 import academy.tochkavhoda.competition.domain.models.Expert;
 import academy.tochkavhoda.competition.domain.models.Participant;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+
+import academy.tochkavhoda.competition.domain.models.Evaluation;
 
 public class Database {
     private static Database instance;
@@ -13,6 +19,8 @@ public class Database {
     private final Map<String, Expert> experts = new HashMap<>();
     private final Map<String, Participant> participantTokens = new HashMap<>();
     private final Map<String, Expert> expertTokens = new HashMap<>();
+    private final Map<String, Application> applications = new HashMap<>();
+    private final Map<String, Evaluation> evaluations = new HashMap<>();
 
 
     private Database(){
@@ -64,5 +72,61 @@ public class Database {
 
     public void removeExpertToken(String token){
         expertTokens.remove(token);
+    }
+
+    public void insertOrUpdateEvaluation(Evaluation evaluation) {
+        String key = evaluation.getExpertLogin() + ":" + evaluation.getApplicationId();
+        evaluations.put(key, evaluation);
+    }
+
+    public Evaluation getEvaluation(String expertLogin, String applicationId) {
+        return evaluations.get(expertLogin + ":" + applicationId);
+    }
+
+    public void removeEvaluation(String expertLogin, String applicationId) {
+        evaluations.remove(expertLogin + ":" + applicationId);
+    }
+
+    public List<Evaluation> getEvaluationsByApplication(String applicationId) {
+        return evaluations.values().stream()
+                .filter(eval -> eval.getApplicationId().equals(applicationId))
+                .collect(Collectors.toList());
+    }
+
+    public List<Evaluation> getEvaluationsByExpert(String expertLogin) {
+        return evaluations.values().stream()
+                .filter(eval -> eval.getExpertLogin().equals(expertLogin))
+                .collect(Collectors.toList());
+    }
+
+    public void insertApplication(Application application) {
+        applications.put(application.getId(), application);
+    }
+
+    public Application getApplicationById(String id) {
+        return applications.get(id);
+    }
+
+    public void removeApplication(String id) {
+        applications.remove(id);
+    }
+
+    public List<Application> getApplicationsByParticipant(String login) {
+        return applications.values().stream()
+                .filter(app -> app.getParticipantLogin().equals(login))
+                .collect(Collectors.toList());
+    }
+
+    public List<Application> getAllApplications() {
+        return new ArrayList<>(applications.values());
+    }
+
+    public void clearAll() {
+        participants.clear();
+        experts.clear();
+        participantTokens.clear();
+        expertTokens.clear();
+        applications.clear();
+        evaluations.clear();
     }
 }
