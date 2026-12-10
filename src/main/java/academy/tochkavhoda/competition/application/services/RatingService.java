@@ -20,7 +20,7 @@ public class RatingService {
     private final ExpertDao expertDao = new ExpertDaoImpl();
     private final Database database = Database.getInstance();
 
-    // 1. ВЫСТАВЛЕНИЕ / ИЗМЕНЕНИЕ ОЦЕНКИ
+
     public ServerResponse evaluateApplication(String token, String requestJsonString) {
         Expert expert = expertDao.getByToken(token);
         if (expert == null) return errorResponse("Неверный токен или вы не эксперт");
@@ -37,7 +37,6 @@ public class RatingService {
         }
     }
 
-    // 2. УДАЛЕНИЕ ОЦЕНКИ
     public ServerResponse deleteEvaluation(String token, String requestJsonString) {
         Expert expert = expertDao.getByToken(token);
         if (expert == null) return errorResponse("Неверный токен или вы не эксперт");
@@ -54,7 +53,7 @@ public class RatingService {
         }
     }
 
-    // 3. ПОЛУЧЕНИЕ ЗАЯВОК ПО НАПРАВЛЕНИЯМ ЭКСПЕРТА
+    // заявки по направлениям эксперта
     public ServerResponse getApplicationsByDirections(String token) {
         Expert expert = expertDao.getByToken(token);
         if (expert == null) return errorResponse("Неверный токен или вы не эксперт");
@@ -66,7 +65,7 @@ public class RatingService {
         return new ServerResponse(200, gson.toJson(matchingApps));
     }
 
-    // 4. ПОЛУЧЕНИЕ ОЦЕНЕННЫХ ЭКСПЕРТОМ ЗАЯВОК
+    // получение оцененных экспертом заявок
     public ServerResponse getEvaluatedApplications(String token) {
         Expert expert = expertDao.getByToken(token);
         if (expert == null) return errorResponse("Неверный токен или вы не эксперт");
@@ -79,7 +78,7 @@ public class RatingService {
         return new ServerResponse(200, gson.toJson(evaluatedApps));
     }
 
-    // 5. ПОДВЕДЕНИЕ ИТОГОВ (Алгоритм из ТЗ)
+    // итоги
     public ServerResponse summarize(String token, String requestJsonString) {
         Expert expert = expertDao.getByToken(token); // Предположим, запускает эксперт (или можно убрать проверку)
         if (expert == null) return errorResponse("Неверный токен");
@@ -92,7 +91,7 @@ public class RatingService {
             List<Application> allApps = database.getAllApplications();
             Map<Application, Double> avgScores = new HashMap<>();
 
-            // Считаем средний балл
+            // средний балл
             for (Application app : allApps) {
                 List<Evaluation> evals = database.getEvaluationsByApplication(app.getId());
                 if (evals.isEmpty()) {
@@ -103,7 +102,6 @@ public class RatingService {
                 }
             }
 
-            // Сортируем (Сначала shuffle для случайного порядка при равенстве)
             List<Application> sortedApps = new ArrayList<>(allApps);
             Collections.shuffle(sortedApps);
             sortedApps.sort((a1, a2) -> {
@@ -112,7 +110,6 @@ public class RatingService {
                 return Integer.compare(a1.getRequestedAmount(), a2.getRequestedAmount()); // по возрастанию суммы
             });
 
-            // Распределяем
             JsonArray result = new JsonArray();
             for (Application app : sortedApps) {
                 double score = avgScores.get(app);

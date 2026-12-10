@@ -22,7 +22,6 @@ public class Database {
     private final Map<String, Application> applications = new HashMap<>();
     private final Map<String, Evaluation> evaluations = new HashMap<>();
 
-
     private Database(){
 
     }

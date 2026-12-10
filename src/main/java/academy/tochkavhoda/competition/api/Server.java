@@ -10,7 +10,7 @@ public class Server {
     private final ApplicationService applicationService = new ApplicationService();
     private final RatingService ratingService = new RatingService();
 
-    // --- ПОЛЬЗОВАТЕЛИ ---
+    // пользователи
     public ServerResponse registerParticipant(String requestJsonString) {
         return userService.registerParticipant(requestJsonString);
     }
@@ -27,7 +27,7 @@ public class Server {
         return userService.logout(token);
     }
 
-    // --- ЗАЯВКИ ---
+    // заявки
     public ServerResponse addApplication(String token, String requestJsonString) {
         return applicationService.addApplication(token, requestJsonString);
     }
@@ -36,7 +36,7 @@ public class Server {
         return applicationService.deleteApplication(token, requestJsonString);
     }
 
-    // --- ОЦЕНКИ И ИТОГИ ---
+    // оценки
     public ServerResponse evaluateApplication(String token, String requestJsonString) {
         return ratingService.evaluateApplication(token, requestJsonString);
     }
