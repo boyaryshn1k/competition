@@ -1,120 +1,79 @@
 package academy.tochkavhoda.competition.application.services;
 
-import academy.tochkavhoda.competition.api.dto.requests.LoginRequest;
-import academy.tochkavhoda.competition.api.dto.requests.RegisterExpertRequest;
-import academy.tochkavhoda.competition.api.dto.requests.RegisterParticipantRequest;
-import academy.tochkavhoda.competition.api.dto.responses.LoginResponse;
-import academy.tochkavhoda.competition.api.dto.responses.ServerResponse;
+import academy.tochkavhoda.competition.application.exceptions.ServiceException;
 import academy.tochkavhoda.competition.domain.dao.ExpertDao;
 import academy.tochkavhoda.competition.domain.dao.ParticipantDao;
 import academy.tochkavhoda.competition.domain.daoimpl.ExpertDaoImpl;
 import academy.tochkavhoda.competition.domain.daoimpl.ParticipantDaoImpl;
 import academy.tochkavhoda.competition.domain.models.Expert;
 import academy.tochkavhoda.competition.domain.models.Participant;
-import com.google.gson.Gson;
-import com.google.gson.JsonObject;
 
+import java.util.Set;
 import java.util.UUID;
 
 public class UserService {
-    private final Gson gson = new Gson();
     private final ParticipantDao participantDao = new ParticipantDaoImpl();
     private final ExpertDao expertDao = new ExpertDaoImpl();
 
-    // register
-    public ServerResponse registerParticipant(String requestJsonString) {
-        try {
-            RegisterParticipantRequest request = gson.fromJson(requestJsonString, RegisterParticipantRequest.class);
+    public void registerParticipant(String firstName, String lastName, String companyName, String login, String password) {
+        String error = validateRegistration(firstName, lastName, companyName, login, password, true);
+        if (error != null) throw new ServiceException(error);
 
-            String error = validateRegistration(request.getFirstName(), request.getLastName(),
-                    request.getCompanyName(), request.getLogin(), request.getPassword(), true);
-            if (error != null) return errorResponse(error);
+        if (participantDao.getByLogin(login) != null) {
+            throw new ServiceException("Участник с таким логином уже существует");
+        }
 
-            if (participantDao.getByLogin(request.getLogin()) != null) {
-                return errorResponse("Участник с таким логином уже существует");
-            }
+        Participant participant = new Participant(firstName, lastName, companyName, login, password);
+        participantDao.insert(participant);
+    }
 
-            Participant participant = new Participant(request.getFirstName(), request.getLastName(),
-                    request.getCompanyName(), request.getLogin(), request.getPassword());
-            participantDao.insert(participant);
+    public void registerExpert(String firstName, String lastName, String login, String password, Set<String> directions) {
+        String error = validateRegistration(firstName, lastName, null, login, password, false);
+        if (error != null) throw new ServiceException(error);
 
-            return new ServerResponse(200, "");
-        } catch (Exception e) {
-            return errorResponse("Неверный формат JSON");
+        if (directions == null || directions.isEmpty()) {
+            throw new ServiceException("Список направлений не может быть пустым");
+        }
+        if (expertDao.getByLogin(login) != null) {
+            throw new ServiceException("Эксперт с таким логином уже существует");
+        }
+
+        Expert expert = new Expert(firstName, lastName, login, password, directions);
+        expertDao.insert(expert);
+    }
+
+    public String login(String login, String password) {
+        Participant participant = participantDao.getByLogin(login);
+        Expert expert = expertDao.getByLogin(login);
+        String token = UUID.randomUUID().toString();
+
+        if (participant != null && participant.getPassword().equals(password)) {
+            participantDao.linkToken(token, participant);
+            return token;
+        } else if (expert != null && expert.getPassword().equals(password)) {
+            expertDao.linkToken(token, expert);
+            return token;
+        } else {
+            throw new ServiceException("Неверный логин или пароль");
         }
     }
 
-    public ServerResponse registerExpert(String requestJsonString) {
-        try {
-            RegisterExpertRequest request = gson.fromJson(requestJsonString, RegisterExpertRequest.class);
-
-            String error = validateRegistration(request.getFirstName(), request.getLastName(),
-                    null, request.getLogin(), request.getPassword(), false);
-            if (error != null) return errorResponse(error);
-
-            if (request.getDirections() == null || request.getDirections().isEmpty()) {
-                return errorResponse("Список направлений не может быть пустым");
-            }
-
-            if (expertDao.getByLogin(request.getLogin()) != null) {
-                return errorResponse("Эксперт с таким логином уже существует");
-            }
-
-            Expert expert = new Expert(request.getFirstName(), request.getLastName(),
-                    request.getLogin(), request.getPassword(), request.getDirections());
-            expertDao.insert(expert);
-
-            return new ServerResponse(200, "");
-        } catch (Exception e) {
-            return errorResponse("Неверный формат JSON");
-        }
-    }
-
-    // login
-    public ServerResponse login(String requestJsonString) {
-        try {
-            LoginRequest request = gson.fromJson(requestJsonString, LoginRequest.class);
-
-            Participant participant = participantDao.getByLogin(request.getLogin());
-            Expert expert = expertDao.getByLogin(request.getLogin());
-
-            String token = UUID.randomUUID().toString();
-
-            if (participant != null && participant.getPassword().equals(request.getPassword())) {
-                participantDao.linkToken(token, participant);
-                LoginResponse loginResponse = new LoginResponse(token);
-                return new ServerResponse(200, gson.toJson(loginResponse));
-
-            } else if (expert != null && expert.getPassword().equals(request.getPassword())) {
-                expertDao.linkToken(token, expert);
-                LoginResponse loginResponse = new LoginResponse(token);
-                return new ServerResponse(200, gson.toJson(loginResponse));
-
-            } else {
-                return errorResponse("Неверный логин или пароль");
-            }
-        } catch (Exception e) {
-            return errorResponse("Неверный формат JSON");
-        }
-    }
-
-    // logout
-    public ServerResponse logout(String token) {
+    public void logout(String token) {
         Participant participant = participantDao.getByToken(token);
         if (participant != null) {
             participantDao.removeToken(token);
-            return new ServerResponse(200, "");
+            return;
         }
         Expert expert = expertDao.getByToken(token);
         if (expert != null) {
             expertDao.removeToken(token);
-            return new ServerResponse(200, "");
+            return;
         }
-        return errorResponse("Токен недействителен");
+        throw new ServiceException("Токен недействителен");
     }
 
-    // validation
-    private String validateRegistration(String firstName, String lastName, String companyName, String login, String password, boolean isParticipant) {
+    private String validateRegistration(String firstName, String lastName, String companyName,
+                                        String login, String password, boolean isParticipant) {
         if (isBlank(firstName) || isBlank(lastName) || isBlank(login) || isBlank(password)) {
             return "Имя, фамилия, логин и пароль не могут быть пустыми";
         }
@@ -128,11 +87,5 @@ public class UserService {
 
     private boolean isBlank(String str) {
         return str == null || str.trim().isEmpty();
-    }
-
-    private ServerResponse errorResponse(String message) {
-        JsonObject errorJson = new JsonObject();
-        errorJson.addProperty("error", message);
-        return new ServerResponse(400, errorJson.toString());
     }
 }

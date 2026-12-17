@@ -8,7 +8,6 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -23,15 +22,12 @@ public class TestServer {
     void setUp() {
         server = new Server();
         gson = new Gson();
-        Database.getInstance().clearAll(); // Очищаем базу перед каждым тестом
+        Database.getInstance().clearAll();
     }
 
     @Test
-    @DisplayName("Полный сценарий: Регистрация, логин, заявки, оценки и итоги")
     void testFullScenario() {
-        // ==========================================
-        // 1. РЕГИСТРАЦИЯ
-        // ==========================================
+        // регистрация
         RegisterParticipantRequest partReq = new RegisterParticipantRequest();
         partReq.setFirstName("Иван");
         partReq.setLastName("Иванов");
@@ -48,9 +44,7 @@ public class TestServer {
         expReq.setDirections(Set.of("IT", "Наука"));
         assertEquals(200, server.registerExpert(gson.toJson(expReq)).getResponseCode());
 
-        // ==========================================
-        // 2. ЛОГИН (получаем токены)
-        // ==========================================
+        // логин
         LoginRequest partLogin = new LoginRequest();
         partLogin.setLogin("ivan");
         partLogin.setPassword("pass123");
@@ -66,9 +60,7 @@ public class TestServer {
         assertNotNull(participantToken);
         assertNotNull(expertToken);
 
-        // ==========================================
-        // 3. ДОБАВЛЕНИЕ ЗАЯВКИ (Участник)
-        // ==========================================
+        // добавление заявки
         AddApplicationRequest appReq = new AddApplicationRequest();
         appReq.setTitle("Нейросеть для бизнеса");
         appReq.setDescription("Описание");
@@ -79,22 +71,17 @@ public class TestServer {
         assertEquals(200, addAppResp.getResponseCode());
         String appId = gson.fromJson(addAppResp.getResponseData(), JsonObject.class).get("applicationId").getAsString();
 
-        // ==========================================
-        // 4. ОЦЕНКА ЗАЯВКИ (Эксперт)
-        // ==========================================
+        // оценка
         EvaluateApplicationRequest evalReq = new EvaluateApplicationRequest();
         evalReq.setApplicationId(appId);
         evalReq.setScore(5);
 
         assertEquals(200, server.evaluateApplication(expertToken, gson.toJson(evalReq)).getResponseCode());
 
-        // Эксперт видит заявки по своим направлениям
         ServerResponse dirAppsResp = server.getApplicationsByDirections(expertToken);
         assertTrue(dirAppsResp.getResponseData().contains("Нейросеть"));
 
-        // ==========================================
-        // 5. ПОДВЕДЕНИЕ ИТОГОВ (Summarize)
-        // ==========================================
+        // итоги
         SummarizeRequest sumReq = new SummarizeRequest();
         sumReq.setTotalFund(5000);
         sumReq.setThreshold(2.0);
@@ -108,14 +95,13 @@ public class TestServer {
     }
 
     @Test
-    @DisplayName("Ошибка: Регистрация с пустым паролем")
     void testRegisterWithEmptyPassword() {
         RegisterParticipantRequest req = new RegisterParticipantRequest();
         req.setFirstName("Иван");
         req.setLastName("Иванов");
         req.setCompanyName("ООО Старт");
         req.setLogin("ivan2");
-        req.setPassword(""); // Пустой пароль!
+        req.setPassword("");
 
         ServerResponse resp = server.registerParticipant(gson.toJson(req));
 
@@ -124,14 +110,12 @@ public class TestServer {
     }
 
     @Test
-    @DisplayName("Ошибка: Попытка добавить заявку с неверным токеном")
     void testAddApplicationWithInvalidToken() {
         AddApplicationRequest req = new AddApplicationRequest();
         req.setTitle("Тест");
         req.setDirections(Set.of("IT"));
         req.setRequestedAmount(1000);
 
-        // Фейковый токен
         ServerResponse resp = server.addApplication("fake-token-123", gson.toJson(req));
 
         assertEquals(400, resp.getResponseCode());
@@ -139,15 +123,13 @@ public class TestServer {
     }
 
     @Test
-    @DisplayName("Ошибка: Оценка эксперта вне диапазона 1..5")
     void testEvaluateWithInvalidScore() {
         EvaluateApplicationRequest req = new EvaluateApplicationRequest();
-        req.setApplicationId("some-id");
-        req.setScore(6); // Оценка больше 5!
+        req.setApplicationId("id");
+        req.setScore(6);
 
         ServerResponse resp = server.evaluateApplication("fake-token", gson.toJson(req));
 
-        // Сервер должен отклонить запрос (400), так как токен фейковый или оценка неверная
         assertEquals(400, resp.getResponseCode());
     }
 }

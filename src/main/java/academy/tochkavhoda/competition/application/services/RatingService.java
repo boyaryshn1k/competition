@@ -1,138 +1,117 @@
 package academy.tochkavhoda.competition.application.services;
 
-import academy.tochkavhoda.competition.api.dto.requests.*;
-import academy.tochkavhoda.competition.api.dto.responses.ServerResponse;
+import academy.tochkavhoda.competition.application.exceptions.ServiceException;
 import academy.tochkavhoda.competition.domain.dao.ExpertDao;
 import academy.tochkavhoda.competition.domain.daoimpl.ExpertDaoImpl;
 import academy.tochkavhoda.competition.domain.database.Database;
 import academy.tochkavhoda.competition.domain.models.Application;
 import academy.tochkavhoda.competition.domain.models.Evaluation;
 import academy.tochkavhoda.competition.domain.models.Expert;
-import com.google.gson.Gson;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
 
 import java.util.*;
 import java.util.stream.Collectors;
 
 public class RatingService {
-    private final Gson gson = new Gson();
     private final ExpertDao expertDao = new ExpertDaoImpl();
     private final Database database = Database.getInstance();
 
+    public static class GrantResult {
+        private final String applicationId;
+        private final int amount;
+        private final double averageScore;
 
-    public ServerResponse evaluateApplication(String token, String requestJsonString) {
-        Expert expert = expertDao.getByToken(token);
-        if (expert == null) return errorResponse("Неверный токен или вы не эксперт");
+        public GrantResult(String applicationId, int amount, double averageScore) {
+            this.applicationId = applicationId;
+            this.amount = amount;
+            this.averageScore = averageScore;
+        }
 
-        try {
-            EvaluateApplicationRequest request = gson.fromJson(requestJsonString, EvaluateApplicationRequest.class);
-            if (request.getScore() < 1 || request.getScore() > 5) return errorResponse("Оценка должна быть от 1 до 5");
-            if (database.getApplicationById(request.getApplicationId()) == null) return errorResponse("Заявка не найдена");
+        public String getApplicationId() {
+            return applicationId;
+        }
 
-            database.insertOrUpdateEvaluation(new Evaluation(expert.getLogin(), request.getApplicationId(), request.getScore()));
-            return new ServerResponse(200, "");
-        } catch (Exception e) {
-            return errorResponse("Неверный формат JSON");
+        public int getAmount() {
+            return amount;
+        }
+
+        public double getAverageScore() {
+            return averageScore;
         }
     }
 
-    public ServerResponse deleteEvaluation(String token, String requestJsonString) {
+    public void evaluateApplication(String token, String applicationId, int score) {
         Expert expert = expertDao.getByToken(token);
-        if (expert == null) return errorResponse("Неверный токен или вы не эксперт");
+        if (expert == null) throw new ServiceException("Неверный токен или вы не эксперт");
+        if (score < 1 || score > 5) throw new ServiceException("Оценка должна быть от 1 до 5");
+        if (database.getApplicationById(applicationId) == null) throw new ServiceException("Заявка не найдена");
 
-        try {
-            DeleteEvaluationRequest request = gson.fromJson(requestJsonString, DeleteEvaluationRequest.class);
-            if (database.getEvaluation(expert.getLogin(), request.getApplicationId()) == null) {
-                return errorResponse("Вы не ставили оценку этой заявке");
-            }
-            database.removeEvaluation(expert.getLogin(), request.getApplicationId());
-            return new ServerResponse(200, "");
-        } catch (Exception e) {
-            return errorResponse("Неверный формат JSON");
-        }
+        database.insertOrUpdateEvaluation(new Evaluation(expert.getLogin(), applicationId, score));
     }
 
-    // заявки по направлениям эксперта
-    public ServerResponse getApplicationsByDirections(String token) {
+    public void deleteEvaluation(String token, String applicationId) {
         Expert expert = expertDao.getByToken(token);
-        if (expert == null) return errorResponse("Неверный токен или вы не эксперт");
+        if (expert == null) throw new ServiceException("Неверный токен или вы не эксперт");
+        if (database.getEvaluation(expert.getLogin(), applicationId) == null) {
+            throw new ServiceException("Вы не ставили оценку этой заявке");
+        }
+        database.removeEvaluation(expert.getLogin(), applicationId);
+    }
 
-        List<Application> matchingApps = database.getAllApplications().stream()
+    public List<Application> getApplicationsByDirections(String token) {
+        Expert expert = expertDao.getByToken(token);
+        if (expert == null) throw new ServiceException("Неверный токен или вы не эксперт");
+
+        return database.getAllApplications().stream()
                 .filter(app -> app.getDirections().stream().anyMatch(expert.getDirections()::contains))
                 .collect(Collectors.toList());
-
-        return new ServerResponse(200, gson.toJson(matchingApps));
     }
 
-    // получение оцененных экспертом заявок
-    public ServerResponse getEvaluatedApplications(String token) {
+    public List<Application> getEvaluatedApplications(String token) {
         Expert expert = expertDao.getByToken(token);
-        if (expert == null) return errorResponse("Неверный токен или вы не эксперт");
+        if (expert == null) throw new ServiceException("Неверный токен или вы не эксперт");
 
-        List<Application> evaluatedApps = database.getEvaluationsByExpert(expert.getLogin()).stream()
+        return database.getEvaluationsByExpert(expert.getLogin()).stream()
                 .map(eval -> database.getApplicationById(eval.getApplicationId()))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
-
-        return new ServerResponse(200, gson.toJson(evaluatedApps));
     }
 
-    // итоги
-    public ServerResponse summarize(String token, String requestJsonString) {
-        Expert expert = expertDao.getByToken(token); // Предположим, запускает эксперт (или можно убрать проверку)
-        if (expert == null) return errorResponse("Неверный токен");
+    public List<GrantResult> summarize(String token, int totalFund, double threshold) {
+        Expert expert = expertDao.getByToken(token);
+        if (expert == null) throw new ServiceException("Неверный токен");
 
-        try {
-            SummarizeRequest request = gson.fromJson(requestJsonString, SummarizeRequest.class);
-            int remainingFund = request.getTotalFund();
-            double threshold = request.getThreshold();
+        List<Application> allApps = database.getAllApplications();
+        Map<Application, Double> avgScores = new HashMap<>();
 
-            List<Application> allApps = database.getAllApplications();
-            Map<Application, Double> avgScores = new HashMap<>();
-
-            // средний балл
-            for (Application app : allApps) {
-                List<Evaluation> evals = database.getEvaluationsByApplication(app.getId());
-                if (evals.isEmpty()) {
-                    avgScores.put(app, 0.0);
-                } else {
-                    double sum = evals.stream().mapToInt(Evaluation::getScore).sum();
-                    avgScores.put(app, sum / evals.size());
-                }
+        for (Application app : allApps) {
+            List<Evaluation> evals = database.getEvaluationsByApplication(app.getId());
+            if (evals.isEmpty()) {
+                avgScores.put(app, 0.0);
+            } else {
+                double sum = evals.stream().mapToInt(Evaluation::getScore).sum();
+                avgScores.put(app, sum / evals.size());
             }
-
-            List<Application> sortedApps = new ArrayList<>(allApps);
-            Collections.shuffle(sortedApps);
-            sortedApps.sort((a1, a2) -> {
-                int scoreCmp = Double.compare(avgScores.get(a2), avgScores.get(a1)); // по убыванию оценки
-                if (scoreCmp != 0) return scoreCmp;
-                return Integer.compare(a1.getRequestedAmount(), a2.getRequestedAmount()); // по возрастанию суммы
-            });
-
-            JsonArray result = new JsonArray();
-            for (Application app : sortedApps) {
-                double score = avgScores.get(app);
-                if (score <= threshold) break; // Дошли до порога
-
-                if (app.getRequestedAmount() <= remainingFund) {
-                    remainingFund -= app.getRequestedAmount();
-                    JsonObject granted = new JsonObject();
-                    granted.addProperty("applicationId", app.getId());
-                    granted.addProperty("amount", app.getRequestedAmount());
-                    granted.addProperty("averageScore", score);
-                    result.add(granted);
-                }
-            }
-            return new ServerResponse(200, result.toString());
-        } catch (Exception e) {
-            return errorResponse("Неверный формат JSON");
         }
-    }
 
-    private ServerResponse errorResponse(String message) {
-        JsonObject errorJson = new JsonObject();
-        errorJson.addProperty("error", message);
-        return new ServerResponse(400, errorJson.toString());
+        List<Application> sortedApps = new ArrayList<>(allApps);
+        Collections.shuffle(sortedApps);
+        sortedApps.sort((a1, a2) -> {
+            int scoreCmp = Double.compare(avgScores.get(a2), avgScores.get(a1));
+            if (scoreCmp != 0) return scoreCmp;
+            return Integer.compare(a1.getRequestedAmount(), a2.getRequestedAmount());
+        });
+
+        int remainingFund = totalFund;
+        List<GrantResult> result = new ArrayList<>();
+        for (Application app : sortedApps) {
+            double score = avgScores.get(app);
+            if (score <= threshold) break;
+
+            if (app.getRequestedAmount() <= remainingFund) {
+                remainingFund -= app.getRequestedAmount();
+                result.add(new GrantResult(app.getId(), app.getRequestedAmount(), score));
+            }
+        }
+        return result;
     }
 }

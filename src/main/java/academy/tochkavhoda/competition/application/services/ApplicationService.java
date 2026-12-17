@@ -1,65 +1,56 @@
 package academy.tochkavhoda.competition.application.services;
 
-import academy.tochkavhoda.competition.api.dto.requests.AddApplicationRequest;
-import academy.tochkavhoda.competition.api.dto.requests.DeleteApplicationRequest;
-import academy.tochkavhoda.competition.api.dto.responses.ServerResponse;
+import academy.tochkavhoda.competition.application.exceptions.ServiceException;
 import academy.tochkavhoda.competition.domain.dao.ParticipantDao;
 import academy.tochkavhoda.competition.domain.daoimpl.ParticipantDaoImpl;
 import academy.tochkavhoda.competition.domain.database.Database;
 import academy.tochkavhoda.competition.domain.models.Application;
 import academy.tochkavhoda.competition.domain.models.Participant;
-import com.google.gson.Gson;
-import com.google.gson.JsonObject;
 
+import java.util.Set;
 import java.util.UUID;
 
 public class ApplicationService {
-    private final Gson gson = new Gson();
     private final ParticipantDao participantDao = new ParticipantDaoImpl();
     private final Database database = Database.getInstance();
 
-    public ServerResponse addApplication(String token, String requestJsonString) {
+    public String addApplication(String token, String title, String description,
+                                 Set<String> directions, int requestedAmount) {
         Participant participant = participantDao.getByToken(token);
-        if (participant == null) return errorResponse("Неверный токен");
-
-        try {
-            AddApplicationRequest request = gson.fromJson(requestJsonString, AddApplicationRequest.class);
-            if (request.getTitle() == null || request.getTitle().isEmpty()) return errorResponse("Пустое название");
-            if (request.getRequestedAmount() <= 0) return errorResponse("Сумма должна быть > 0");
-
-            String id = UUID.randomUUID().toString();
-            Application app = new Application(id, request.getTitle(), request.getDescription(),
-                    request.getDirections(), request.getRequestedAmount(), participant.getLogin());
-            database.insertApplication(app);
-
-            JsonObject resp = new JsonObject();
-            resp.addProperty("applicationId", id);
-            return new ServerResponse(200, resp.toString());
-        } catch (Exception e) {
-            return errorResponse("Ошибка JSON");
+        if (participant == null) {
+            throw new ServiceException("Неверный токен");
         }
+
+        if (title == null || title.trim().isEmpty()) {
+            throw new ServiceException("Пустое название");
+        }
+        if (requestedAmount <= 0) {
+            throw new ServiceException("Сумма должна быть > 0");
+        }
+        if (directions == null || directions.isEmpty()) {
+            throw new ServiceException("Список направлений не может быть пустым");
+        }
+
+        String id = UUID.randomUUID().toString();
+        Application application = new Application(id, title, description,
+                directions, requestedAmount, participant.getLogin());
+        database.insertApplication(application);
+        return id;
     }
 
-    public ServerResponse deleteApplication(String token, String requestJsonString) {
+    public void deleteApplication(String token, String applicationId) {
         Participant participant = participantDao.getByToken(token);
-        if (participant == null) return errorResponse("Неверный токен");
-
-        try {
-            DeleteApplicationRequest request = gson.fromJson(requestJsonString, DeleteApplicationRequest.class);
-            Application app = database.getApplicationById(request.getApplicationId());
-            if (app == null) return errorResponse("Заявка не найдена");
-            if (!app.getParticipantLogin().equals(participant.getLogin())) return errorResponse("Это чужая заявка");
-
-            database.removeApplication(app.getId());
-            return new ServerResponse(200, "");
-        } catch (Exception e) {
-            return errorResponse("Ошибка JSON");
+        if (participant == null) {
+            throw new ServiceException("Неверный токен");
         }
-    }
 
-    private ServerResponse errorResponse(String msg) {
-        JsonObject json = new JsonObject();
-        json.addProperty("error", msg);
-        return new ServerResponse(400, json.toString());
+        Application application = database.getApplicationById(applicationId);
+        if (application == null) {
+            throw new ServiceException("Заявка не найдена");
+        }
+        if (!application.getParticipantLogin().equals(participant.getLogin())) {
+            throw new ServiceException("Вы не можете удалить чужую заявку");
+        }
+        database.removeApplication(applicationId);
     }
 }
