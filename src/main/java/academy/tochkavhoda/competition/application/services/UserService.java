@@ -19,8 +19,8 @@ public class UserService {
         String error = validateRegistration(firstName, lastName, companyName, login, password, true);
         if (error != null) throw new ServiceException(error);
 
-        if (participantDao.getByLogin(login) != null) {
-            throw new ServiceException("Участник с таким логином уже существует");
+        if (participantDao.getByLogin(login) != null || expertDao.getByLogin(login) != null) {
+            throw new ServiceException("Пользователь с таким логином уже существует");
         }
 
         Participant participant = new Participant(firstName, lastName, companyName, login, password);
@@ -34,8 +34,8 @@ public class UserService {
         if (directions == null || directions.isEmpty()) {
             throw new ServiceException("Список направлений не может быть пустым");
         }
-        if (expertDao.getByLogin(login) != null) {
-            throw new ServiceException("Эксперт с таким логином уже существует");
+        if (expertDao.getByLogin(login) != null || participantDao.getByLogin(login) != null) {
+            throw new ServiceException("Пользователь с таким логином уже существует");
         }
 
         Expert expert = new Expert(firstName, lastName, login, password, directions);
